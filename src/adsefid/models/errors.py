@@ -3,7 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from .._serialization import _req_int, _req_items, _req_obj, _req_str
 from ..enums import WebServiceResponseCode, parse_response_code
+
+
+def _field_errors(data: dict[str, Any], key: str) -> dict[str, ApiFieldError]:
+    raw = _req_obj(data, key)
+    return {field: ApiFieldError.from_dict(_req_obj(raw, field)) for field in raw}
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,10 +24,8 @@ class ApiFieldError:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ApiFieldError:
-        raw_code = data.get("code")
-        raw_code = raw_code if isinstance(raw_code, int) else 0
-        code, _ = parse_response_code(raw_code)
-        return cls(code=code if code is not None else raw_code, name=str(data.get("name", "")))
+        code, raw_code = parse_response_code(_req_int(data, "code"))
+        return cls(code=code if code is not None else raw_code, name=_req_str(data, "name"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,18 +43,7 @@ class ApiItemError:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ApiItemError:
-        raw_errors = data.get("errors")
-        errors = (
-            {
-                field: ApiFieldError.from_dict(error)
-                for field, error in raw_errors.items()
-                if isinstance(field, str) and isinstance(error, dict)
-            }
-            if isinstance(raw_errors, dict)
-            else {}
-        )
-        index = data.get("index")
-        return cls(index=index if isinstance(index, int) else 0, errors=errors)
+        return cls(index=_req_int(data, "index"), errors=_field_errors(data, "errors"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,20 +63,9 @@ class ApiErrorDetails:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ApiErrorDetails:
-        raw_errors = data.get("errors")
-        errors = (
-            {
-                field: ApiFieldError.from_dict(error)
-                for field, error in raw_errors.items()
-                if isinstance(field, str) and isinstance(error, dict)
-            }
-            if isinstance(raw_errors, dict)
-            else None
+        return cls(
+            errors=_field_errors(data, "errors") if data.get("errors") is not None else None,
+            items=_req_items(data, "items", ApiItemError.from_dict)
+            if data.get("items") is not None
+            else None,
         )
-        raw_items = data.get("items")
-        items = (
-            [ApiItemError.from_dict(item) for item in raw_items if isinstance(item, dict)]
-            if isinstance(raw_items, list)
-            else None
-        )
-        return cls(errors=errors, items=items)

@@ -10,8 +10,8 @@ from .._serialization import (
     MAX_CANCEL_IDS,
     MAX_MESSENGER_FILE_BYTES,
     MESSENGER_MESSAGE_MAX_LENGTH,
+    id_lookup,
     validate_file_size,
-    validate_ids_count,
     validate_local_id,
     validate_max_length,
     validate_non_empty,
@@ -72,7 +72,7 @@ def _validate_send_template(request: SendTemplateMessengerRequest) -> None:
 
 
 def _validate_cancel(request: CancelMessengerRequest) -> None:
-    validate_ids_count(request.message_ids, request.local_ids, max_total=MAX_CANCEL_IDS)
+    id_lookup(request.message_ids, request.local_ids, max_total=MAX_CANCEL_IDS)
 
 
 def _build_files_payload(
@@ -94,9 +94,16 @@ def _build_files_payload(
         validate_file_size(file.seek(0, os.SEEK_END) - position)
         file.seek(position)
         return {"file": (resolved_filename, file, content_type)}
-    content = file.read(MAX_MESSENGER_FILE_BYTES + 1)
-    validate_file_size(len(content))
-    return {"file": (resolved_filename, content, content_type)}
+    chunks: list[bytes] = []
+    size = 0
+    while size <= MAX_MESSENGER_FILE_BYTES:
+        chunk = file.read(MAX_MESSENGER_FILE_BYTES + 1 - size)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        size += len(chunk)
+    validate_file_size(size)
+    return {"file": (resolved_filename, b"".join(chunks), content_type)}
 
 
 class MessengerResource:
@@ -193,12 +200,7 @@ class MessengerResource:
         distinct count must not exceed `MAX_STATUS_IDS`. Raises
         AdsefidValidationError otherwise.
         """
-        validate_ids_count(message_ids, local_ids)
-        params = {
-            key: list(dict.fromkeys(ids))
-            for key, ids in (("message_ids", message_ids), ("local_ids", local_ids))
-            if ids
-        }
+        params = id_lookup(message_ids, local_ids)
         data = self._client._request("QUERY", "/v1/messenger/status", json_body=params)
         return parse_object(StatusResponse.from_dict, data)
 
@@ -266,11 +268,6 @@ class AsyncMessengerResource:
         message_ids: Sequence[str] | None = None,
         local_ids: Sequence[str] | None = None,
     ) -> StatusResponse:
-        validate_ids_count(message_ids, local_ids)
-        params = {
-            key: list(dict.fromkeys(ids))
-            for key, ids in (("message_ids", message_ids), ("local_ids", local_ids))
-            if ids
-        }
+        params = id_lookup(message_ids, local_ids)
         data = await self._client._request("QUERY", "/v1/messenger/status", json_body=params)
         return parse_object(StatusResponse.from_dict, data)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from decimal import Decimal
 from typing import Any, NoReturn, TypeVar
 from urllib.parse import quote, urlsplit
@@ -28,79 +28,64 @@ _SHAPE_ERRORS = (KeyError, TypeError, ValueError, AttributeError, ArithmeticErro
 _T = TypeVar("_T")
 
 
-def build_headers(api_key: str, user_agent: str) -> dict[str, str]:
-    return {API_KEY_HEADER: api_key, "User-Agent": user_agent}
-
-
-QueryValue = str | int | Sequence[str] | None
+QueryValue = str | int | None
 
 MAX_REQUEST_TARGET_LENGTH = 8000
 """Longest path-and-query the SDK sends.
 
 The service sits behind a proxy that rejects request lines over 8 KiB with an HTML
-414, so a GET with a very long id list is refused locally.
+414, so a GET with a very long query is refused locally.
 """
+
+METHOD_GET = "GET"
 
 
 def encode_query(params: Mapping[str, QueryValue] | None) -> str:
-    """Build a query string. A sequence becomes a deduplicated list joined by a literal
-    comma, which the service reads as the separator and which keeps the URL a third
-    shorter than ``%2C`` would."""
-    pairs: list[str] = []
-    for key, value in (params or {}).items():
-        if value is None:
-            continue
-        if isinstance(value, str | int):
-            encoded = quote(str(value), safe="")
-        else:
-            encoded = ",".join(quote(item, safe="") for item in dict.fromkeys(value))
-        if encoded:
-            pairs.append(f"{key}={encoded}")
+    pairs = [
+        f"{key}={quote(str(value), safe='')}"
+        for key, value in (params or {}).items()
+        if value is not None and str(value)
+    ]
     return "&".join(pairs)
 
 
-def build_url(base_url: str, path: str) -> str:
-    """Join the configured base URL and an endpoint path into one absolute URL.
+class RequestBuilder:
+    """Per-client request builder; the base URL, base path length and headers are fixed once."""
 
-    The SDK always sends absolute URLs, so a caller-supplied `httpx.Client` needs
-    no `base_url` of its own.
-    """
-    return base_url.rstrip("/") + "/" + path.lstrip("/")
+    def __init__(self, base_url: str, api_key: str, user_agent: str) -> None:
+        self._base_url = base_url.rstrip("/")
+        self._base_path_length = len(urlsplit(self._base_url).path)
+        self._headers = {API_KEY_HEADER: api_key, "User-Agent": user_agent}
 
-
-def build_request_kwargs(
-    *,
-    method: str,
-    base_url: str,
-    path: str,
-    api_key: str,
-    user_agent: str,
-    json_body: dict[str, Any] | None = None,
-    query_params: Mapping[str, QueryValue] | None = None,
-    files: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    url = build_url(base_url, path)
-    query = encode_query(query_params)
-    if query:
-        url = f"{url}?{query}"
-    if method == "GET":
-        parts = urlsplit(url)
-        target_length = len(parts.path) + 1 + len(parts.query) if parts.query else len(parts.path)
-        if target_length > MAX_REQUEST_TARGET_LENGTH:
-            raise AdsefidValidationError(
-                f"The request URL is {target_length} characters long, over the "
-                f"{MAX_REQUEST_TARGET_LENGTH} the service accepts; send fewer ids per call."
+    def build(
+        self,
+        method: str,
+        path: str,
+        *,
+        json_body: dict[str, Any] | None = None,
+        query_params: Mapping[str, QueryValue] | None = None,
+        files: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        endpoint = "/" + path.lstrip("/")
+        url = self._base_url + endpoint
+        query = encode_query(query_params)
+        if query:
+            url = f"{url}?{query}"
+        if method == METHOD_GET:
+            target_length = (
+                self._base_path_length + len(endpoint) + (len(query) + 1 if query else 0)
             )
-    kwargs: dict[str, Any] = {
-        "method": method,
-        "url": url,
-        "headers": build_headers(api_key, user_agent),
-    }
-    if json_body is not None:
-        kwargs["json"] = json_body
-    if files is not None:
-        kwargs["files"] = files
-    return kwargs
+            if target_length > MAX_REQUEST_TARGET_LENGTH:
+                raise AdsefidValidationError(
+                    f"The request URL is {target_length} characters long, over the "
+                    f"{MAX_REQUEST_TARGET_LENGTH} the service accepts."
+                )
+        kwargs: dict[str, Any] = {"method": method, "url": url, "headers": self._headers}
+        if json_body is not None:
+            kwargs["json"] = json_body
+        if files is not None:
+            kwargs["files"] = files
+        return kwargs
 
 
 def parse_success_data(http_status_code: int, raw_body: bytes) -> dict[str, Any] | list[Any]:
@@ -134,7 +119,7 @@ def parse_success_data(http_status_code: int, raw_body: bytes) -> dict[str, Any]
 def _raise_api_error(http_status_code: int, parsed: Any) -> NoReturn:
     if isinstance(parsed, dict) and isinstance(parsed.get("error"), dict):
         error = parsed["error"]
-        raw_code = error.get("code", http_status_code)
+        raw_code = error.get("code")
         name = error.get("name") or f"HTTP_{http_status_code}"
         raw_details = error.get("details")
         details: ApiErrorDetails | None = None
@@ -143,11 +128,12 @@ def _raise_api_error(http_status_code: int, parsed: Any) -> NoReturn:
                 details = ApiErrorDetails.from_dict(raw_details)
             except _SHAPE_ERRORS:
                 details = None
-        if isinstance(raw_code, int):
+        code: WebServiceResponseCode | int
+        if isinstance(raw_code, int) and not isinstance(raw_code, bool):
             enum_code, raw_code_int = parse_response_code(raw_code)
-            code: Any = enum_code if enum_code is not None else raw_code_int
+            code = enum_code if enum_code is not None else raw_code_int
         else:
-            raw_code_int = http_status_code
+            raw_code_int = UNKNOWN_ERROR_CODE
             code = raw_code_int
         message = f"adsefid API error {name} (code={raw_code_int}, http={http_status_code})"
         if raw_code_int in _RATE_LIMIT_RAW_CODES or http_status_code == _HTTP_TOO_MANY_REQUESTS:

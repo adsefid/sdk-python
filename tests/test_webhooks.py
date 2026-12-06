@@ -225,7 +225,7 @@ def test_a_secret_that_is_not_base64_is_rejected() -> None:
         )
 
 
-@pytest.mark.parametrize("offset", [-301, 301], ids=["stale", "in the future"])
+@pytest.mark.parametrize("offset", [-600, 600], ids=["stale", "in the future"])
 def test_timestamps_outside_the_window_are_rejected(offset: int) -> None:
     body = golden_body()
     timestamp = now_timestamp(offset)

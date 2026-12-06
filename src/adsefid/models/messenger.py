@@ -5,7 +5,18 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from .._serialization import format_datetime, parse_datetime, to_decimal
+from .._serialization import (
+    _opt_datetime,
+    _opt_str,
+    _req_bool,
+    _req_counts,
+    _req_decimal,
+    _req_int,
+    _req_items,
+    _req_parameters,
+    _req_str,
+    format_datetime,
+)
 from ..enums import (
     ERROR_CODE_MIN,
     WebServiceMessageStatus,
@@ -63,19 +74,19 @@ class SendSingleMessengerResponse:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SendSingleMessengerResponse:
-        status, raw_status = parse_message_status(data["status"])
+        status, raw_status = parse_message_status(_req_int(data, "status"))
         return cls(
-            group_id=data["group_id"],
-            message_id=data["message_id"],
+            group_id=_req_str(data, "group_id"),
+            message_id=_req_str(data, "message_id"),
             status=status,
             raw_status=raw_status,
-            receptor=data["receptor"],
-            local_id=data.get("local_id"),
-            hide=data["hide"],
-            cost=to_decimal(data["cost"]),
-            send_time=parse_datetime(data.get("send_time")),
-            profile=data["profile"],
-            messenger=data["messenger"],
+            receptor=_req_str(data, "receptor"),
+            local_id=_opt_str(data, "local_id"),
+            hide=_req_bool(data, "hide"),
+            cost=_req_decimal(data, "cost"),
+            send_time=_opt_datetime(data, "send_time"),
+            profile=_req_str(data, "profile"),
+            messenger=_req_str(data, "messenger"),
         )
 
 
@@ -144,15 +155,15 @@ class MessengerBulkReceptorResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> MessengerBulkReceptorResult:
-        status, raw_status = parse_message_status(data["status"])
+        status, raw_status = parse_message_status(_req_int(data, "status"))
         return cls(
-            message_id=data.get("message_id"),
-            receptor=data["receptor"],
-            local_id=data.get("local_id"),
-            hide=data["hide"],
+            message_id=_opt_str(data, "message_id"),
+            receptor=_req_str(data, "receptor"),
+            local_id=_opt_str(data, "local_id"),
+            hide=_req_bool(data, "hide"),
             status=status,
             raw_status=raw_status,
-            cost=to_decimal(data["cost"]),
+            cost=_req_decimal(data, "cost"),
         )
 
 
@@ -171,15 +182,15 @@ class SendBulkMessengerResponse:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SendBulkMessengerResponse:
         return cls(
-            group_id=data["group_id"],
-            receptors=[MessengerBulkReceptorResult.from_dict(item) for item in data["receptors"]],
-            message=data["message"],
-            send_time=parse_datetime(data.get("send_time")),
-            total_count=data["total_count"],
-            total_cost=to_decimal(data["total_cost"]),
-            counts=dict(data.get("counts", {})),
-            profile=data["profile"],
-            messenger=data["messenger"],
+            group_id=_req_str(data, "group_id"),
+            receptors=_req_items(data, "receptors", MessengerBulkReceptorResult.from_dict),
+            message=_req_str(data, "message"),
+            send_time=_opt_datetime(data, "send_time"),
+            total_count=_req_int(data, "total_count"),
+            total_cost=_req_decimal(data, "total_cost"),
+            counts=_req_counts(data, "counts"),
+            profile=_req_str(data, "profile"),
+            messenger=_req_str(data, "messenger"),
         )
 
 
@@ -248,16 +259,16 @@ class MessengerP2PReceptorResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> MessengerP2PReceptorResult:
-        status, raw_status = parse_message_status(data["status"])
+        status, raw_status = parse_message_status(_req_int(data, "status"))
         return cls(
-            message_id=data.get("message_id"),
-            receptor=data["receptor"],
-            message=data["message"],
-            local_id=data.get("local_id"),
-            hide=data["hide"],
+            message_id=_opt_str(data, "message_id"),
+            receptor=_req_str(data, "receptor"),
+            message=_req_str(data, "message"),
+            local_id=_opt_str(data, "local_id"),
+            hide=_req_bool(data, "hide"),
             status=status,
             raw_status=raw_status,
-            cost=to_decimal(data["cost"]),
+            cost=_req_decimal(data, "cost"),
         )
 
 
@@ -275,14 +286,14 @@ class SendP2PMessengerResponse:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SendP2PMessengerResponse:
         return cls(
-            group_id=data["group_id"],
-            receptors=[MessengerP2PReceptorResult.from_dict(item) for item in data["receptors"]],
-            send_time=parse_datetime(data.get("send_time")),
-            total_count=data["total_count"],
-            total_cost=to_decimal(data["total_cost"]),
-            counts=dict(data.get("counts", {})),
-            profile=data["profile"],
-            messenger=data["messenger"],
+            group_id=_req_str(data, "group_id"),
+            receptors=_req_items(data, "receptors", MessengerP2PReceptorResult.from_dict),
+            send_time=_opt_datetime(data, "send_time"),
+            total_count=_req_int(data, "total_count"),
+            total_cost=_req_decimal(data, "total_cost"),
+            counts=_req_counts(data, "counts"),
+            profile=_req_str(data, "profile"),
+            messenger=_req_str(data, "messenger"),
         )
 
 
@@ -297,7 +308,7 @@ class UploadMessengerFileResponse:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> UploadMessengerFileResponse:
-        return cls(file_id=data["file_id"])
+        return cls(file_id=_req_str(data, "file_id"))
 
 
 # --------------------------------------------------------------------------
@@ -366,20 +377,20 @@ class SendTemplateMessengerResponse:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SendTemplateMessengerResponse:
-        status, raw_status = parse_message_status(data["status"])
+        status, raw_status = parse_message_status(_req_int(data, "status"))
         return cls(
-            group_id=data["group_id"],
-            message_id=data["message_id"],
+            group_id=_req_str(data, "group_id"),
+            message_id=_req_str(data, "message_id"),
             status=status,
             raw_status=raw_status,
-            local_id=data.get("local_id"),
-            template_id=data["template_id"],
-            send_time=parse_datetime(data.get("send_time")),
-            expiry_date=parse_datetime(data.get("expiry_date")),
-            cost=to_decimal(data["cost"]),
-            receptor=data["receptor"],
-            message=data["message"],
-            profile=data["profile"],
-            messenger=data["messenger"],
-            parameters=dict(data.get("parameters", {})),
+            local_id=_opt_str(data, "local_id"),
+            template_id=_req_str(data, "template_id"),
+            send_time=_opt_datetime(data, "send_time"),
+            expiry_date=_opt_datetime(data, "expiry_date"),
+            cost=_req_decimal(data, "cost"),
+            receptor=_req_str(data, "receptor"),
+            message=_req_str(data, "message"),
+            profile=_req_str(data, "profile"),
+            messenger=_req_str(data, "messenger"),
+            parameters=_req_parameters(data, "parameters"),
         )

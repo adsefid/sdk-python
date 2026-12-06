@@ -212,6 +212,30 @@ class TestBuildFilesPayload:
             with pytest.raises(AdsefidValidationError):
                 _build_files_payload(io.BytesIO(source), "a.mp4", "video/mp4")
 
+    @pytest.mark.parametrize(
+        ("size", "accepted"),
+        [(10, True), (MAX_MESSENGER_FILE_BYTES, True), (MAX_MESSENGER_FILE_BYTES + 1, False)],
+    )
+    def test_a_non_seekable_stream_is_read_to_the_end(self, size: int, accepted: bool) -> None:
+        class Trickle(io.RawIOBase):
+            def __init__(self, total: int) -> None:
+                self._left = total
+
+            def seekable(self) -> bool:
+                return False
+
+            def read(self, size: int = -1) -> bytes:
+                chunk = min(self._left, 4096, size if size >= 0 else self._left)
+                self._left -= chunk
+                return b"\0" * chunk
+
+        if accepted:
+            payload = _build_files_payload(Trickle(size), "a.bin", "video/mp4")
+            assert len(payload["file"][1]) == size  # type: ignore[arg-type]
+        else:
+            with pytest.raises(AdsefidValidationError):
+                _build_files_payload(Trickle(size), "a.bin", "video/mp4")
+
     def test_a_blank_content_type_is_rejected(self) -> None:
         with pytest.raises(AdsefidValidationError):
             _build_files_payload(b"x", None, "")

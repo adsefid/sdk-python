@@ -306,3 +306,24 @@ async def test_a_malformed_model_body_is_a_transport_error_not_a_key_error(
 
     with pytest.raises(AdsefidTransportError):
         await unwrap(client.user.get_templates())
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"status":"error","error":{"name":"SOMETHING"}}',
+        b'{"status":"error","error":{"code":"2024","name":"SOMETHING"}}',
+        b'{"status":"error","error":{"code":true,"name":"SOMETHING"}}',
+    ],
+    ids=["missing", "string", "bool"],
+)
+async def test_an_envelope_without_an_integer_code_is_the_unknown_error_code(
+    make_client, body
+) -> None:
+    client, _ = make_client(status_code=400, content=body)
+
+    with pytest.raises(AdsefidApiError) as caught:
+        await unwrap(client.user.get_info())
+
+    assert caught.value.code == -1
+    assert caught.value.http_status_code == 400
