@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from decimal import Decimal
 from typing import Any, NoReturn, TypeVar
 from urllib.parse import quote, urlsplit
@@ -32,28 +32,22 @@ def build_headers(api_key: str, user_agent: str) -> dict[str, str]:
     return {API_KEY_HEADER: api_key, "User-Agent": user_agent}
 
 
-QueryValue = str | int | Sequence[str] | None
+QueryValue = str | int | None
 
 MAX_REQUEST_TARGET_LENGTH = 8000
 """Longest path-and-query the SDK sends.
 
 The service sits behind a proxy that rejects request lines over 8 KiB with an HTML
-414, so a GET with a very long id list is refused locally.
+414, so a GET with a very long query is refused locally.
 """
 
 
 def encode_query(params: Mapping[str, QueryValue] | None) -> str:
-    """Build a query string. A sequence becomes a deduplicated list joined by a literal
-    comma, which the service reads as the separator and which keeps the URL a third
-    shorter than ``%2C`` would."""
     pairs: list[str] = []
     for key, value in (params or {}).items():
         if value is None:
             continue
-        if isinstance(value, str | int):
-            encoded = quote(str(value), safe="")
-        else:
-            encoded = ",".join(quote(item, safe="") for item in dict.fromkeys(value))
+        encoded = quote(str(value), safe="")
         if encoded:
             pairs.append(f"{key}={encoded}")
     return "&".join(pairs)
@@ -89,7 +83,7 @@ def build_request_kwargs(
         if target_length > MAX_REQUEST_TARGET_LENGTH:
             raise AdsefidValidationError(
                 f"The request URL is {target_length} characters long, over the "
-                f"{MAX_REQUEST_TARGET_LENGTH} the service accepts; send fewer ids per call."
+                f"{MAX_REQUEST_TARGET_LENGTH} the service accepts."
             )
     kwargs: dict[str, Any] = {
         "method": method,
@@ -123,19 +117,32 @@ def parse_success_data(http_status_code: int, raw_body: bytes) -> dict[str, Any]
             )
         return data
 
-    has_error_envelope = isinstance(parsed, dict) and isinstance(parsed.get("error"), dict)
-    if is_success and not has_error_envelope:
+    if is_success and _error_envelope(parsed) is None:
         raise AdsefidTransportError(
             f"The API returned HTTP {http_status_code} with a malformed success envelope"
         )
     _raise_api_error(http_status_code, parsed)
 
 
+def _error_envelope(parsed: Any) -> dict[str, Any] | None:
+    if not isinstance(parsed, dict):
+        return None
+    error = parsed.get("error")
+    if not isinstance(error, dict):
+        return None
+    raw_code = error.get("code")
+    if isinstance(raw_code, bool) or not isinstance(raw_code, int):
+        return None
+    if not isinstance(error.get("name"), str):
+        return None
+    return error
+
+
 def _raise_api_error(http_status_code: int, parsed: Any) -> NoReturn:
-    if isinstance(parsed, dict) and isinstance(parsed.get("error"), dict):
-        error = parsed["error"]
-        raw_code = error.get("code", http_status_code)
-        name = error.get("name") or f"HTTP_{http_status_code}"
+    error = _error_envelope(parsed)
+    if error is not None:
+        raw_code = error["code"]
+        name = error["name"]
         raw_details = error.get("details")
         details: ApiErrorDetails | None = None
         if isinstance(raw_details, dict):
@@ -143,12 +150,8 @@ def _raise_api_error(http_status_code: int, parsed: Any) -> NoReturn:
                 details = ApiErrorDetails.from_dict(raw_details)
             except _SHAPE_ERRORS:
                 details = None
-        if isinstance(raw_code, int):
-            enum_code, raw_code_int = parse_response_code(raw_code)
-            code: Any = enum_code if enum_code is not None else raw_code_int
-        else:
-            raw_code_int = http_status_code
-            code = raw_code_int
+        enum_code, raw_code_int = parse_response_code(raw_code)
+        code: Any = enum_code if enum_code is not None else raw_code_int
         message = f"adsefid API error {name} (code={raw_code_int}, http={http_status_code})"
         if raw_code_int in _RATE_LIMIT_RAW_CODES or http_status_code == _HTTP_TOO_MANY_REQUESTS:
             raise AdsefidRateLimitError(

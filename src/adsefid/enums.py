@@ -113,18 +113,21 @@ class TemplateParameterType(str, Enum):
     NUMBER = "number"
 
 
-MESSAGE_STATUS_MIN = 1000
-"""Lowest `WebServiceCode` value that is a message status (doc section 3.3)."""
-
 ERROR_CODE_MIN = 2000
 """Lowest `WebServiceCode` value that is an error code (doc section 3.3)."""
+
+
+def _require_int(value: Any) -> None:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"expected an integer code, got {type(value).__name__}")
 
 
 def parse_message_status(value: int) -> tuple[WebServiceMessageStatus | None, int]:
     """Permissively parse a WebServiceMessageStatus, tolerating unknown future codes.
 
-    Returns (enum_member_or_None, raw_int).
+    Returns (enum_member_or_None, raw_int). Raises TypeError for a non-integer.
     """
+    _require_int(value)
     try:
         return WebServiceMessageStatus(value), value
     except ValueError:
@@ -134,8 +137,9 @@ def parse_message_status(value: int) -> tuple[WebServiceMessageStatus | None, in
 def parse_response_code(value: int) -> tuple[WebServiceResponseCode | None, int]:
     """Permissively parse a WebServiceResponseCode, tolerating unknown future codes.
 
-    Returns (enum_member_or_None, raw_int).
+    Returns (enum_member_or_None, raw_int). Raises TypeError for a non-integer.
     """
+    _require_int(value)
     try:
         return WebServiceResponseCode(value), value
     except ValueError:

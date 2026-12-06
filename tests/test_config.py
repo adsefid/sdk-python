@@ -26,6 +26,11 @@ class TestClientConfig:
         with pytest.raises(AdsefidValidationError, match="api_key"):
             ClientConfig(api_key=api_key)
 
+    @pytest.mark.parametrize("api_key", ["bad\nkey", "bad\rkey", "bad\r\nkey"])
+    def test_an_api_key_with_a_line_break_is_rejected(self, api_key: str) -> None:
+        with pytest.raises(AdsefidValidationError, match="api_key"):
+            ClientConfig(api_key=api_key)
+
     def test_a_blank_base_url_is_rejected(self) -> None:
         with pytest.raises(AdsefidValidationError, match="base_url"):
             ClientConfig(api_key="k", base_url="  ")

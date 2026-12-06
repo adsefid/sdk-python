@@ -16,10 +16,10 @@ from adsefid._serialization import (
     MIN_RECEIVE_COUNT,
     MIN_TEMPLATE_TAKE,
     SMS_MESSAGE_MAX_LENGTH,
+    dedupe_ids,
     format_datetime,
     parse_datetime,
     utf16_length,
-    validate_ids_count,
     validate_local_id,
     validate_max_length,
     validate_non_empty,
@@ -105,26 +105,33 @@ class TestLimitsMatchTheService:
         assert MAX_TEMPLATE_TAKE == limits["templates_take_max"]
 
 
-class TestValidateIdsCount:
+class TestDedupeIds:
     def test_requires_at_least_one_list(self) -> None:
         with pytest.raises(AdsefidValidationError):
-            validate_ids_count(None, None)
+            dedupe_ids(None, None)
 
     @pytest.mark.parametrize(
         ("message_ids", "local_ids"),
         [(["a"], None), (None, ["b"]), (["a"], ["b"])],
     )
     def test_accepts_either_or_both(self, message_ids, local_ids) -> None:
-        validate_ids_count(message_ids, local_ids)
+        dedupe_ids(message_ids, local_ids)
 
     def test_the_combined_ceiling_is_inclusive(self) -> None:
-        validate_ids_count([f"m{i}" for i in range(MAX_STATUS_IDS)], None)
+        dedupe_ids([f"m{i}" for i in range(MAX_STATUS_IDS)], None)
 
         with pytest.raises(AdsefidValidationError):
-            validate_ids_count([f"m{i}" for i in range(MAX_STATUS_IDS + 1)], None)
+            dedupe_ids([f"m{i}" for i in range(MAX_STATUS_IDS + 1)], None)
 
     def test_duplicates_collapse_before_the_ceiling_is_applied(self) -> None:
-        validate_ids_count(["same"] * (MAX_STATUS_IDS + 50), None)
+        assert dedupe_ids(["same"] * (MAX_STATUS_IDS + 50), None) == {"message_ids": ["same"]}
+
+    def test_each_list_is_deduplicated_in_order_and_empty_lists_are_omitted(self) -> None:
+        assert dedupe_ids(["b", "a", "b"], ["x", "x"]) == {
+            "message_ids": ["b", "a"],
+            "local_ids": ["x"],
+        }
+        assert dedupe_ids([], ["x"]) == {"local_ids": ["x"]}
 
 
 class TestNumericBounds:

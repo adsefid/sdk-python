@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import Sequence
 from pathlib import Path
@@ -10,8 +11,8 @@ from .._serialization import (
     MAX_CANCEL_IDS,
     MAX_MESSENGER_FILE_BYTES,
     MESSENGER_MESSAGE_MAX_LENGTH,
+    dedupe_ids,
     validate_file_size,
-    validate_ids_count,
     validate_local_id,
     validate_max_length,
     validate_non_empty,
@@ -72,14 +73,26 @@ def _validate_send_template(request: SendTemplateMessengerRequest) -> None:
 
 
 def _validate_cancel(request: CancelMessengerRequest) -> None:
-    validate_ids_count(request.message_ids, request.local_ids, max_total=MAX_CANCEL_IDS)
+    dedupe_ids(request.message_ids, request.local_ids, max_total=MAX_CANCEL_IDS)
+
+
+def _read_stream(file: BinaryIO) -> bytes:
+    chunks: list[bytes] = []
+    remaining = MAX_MESSENGER_FILE_BYTES + 1
+    while remaining > 0:
+        chunk = file.read(remaining)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
 
 
 def _build_files_payload(
     file: FileSource,
     filename: str | None,
     content_type: str,
-) -> dict[str, tuple[str, bytes | BinaryIO, str]]:
+) -> dict[str, tuple[str, bytes, str]]:
     validate_non_empty(content_type, field_name="content_type")
     if isinstance(file, str | Path):
         path = Path(file)
@@ -89,12 +102,7 @@ def _build_files_payload(
         validate_file_size(len(file))
         return {"file": (filename or "file", bytes(file), content_type)}
     resolved_filename = filename or os.path.basename(str(getattr(file, "name", "") or "")) or "file"
-    if file.seekable():
-        position = file.tell()
-        validate_file_size(file.seek(0, os.SEEK_END) - position)
-        file.seek(position)
-        return {"file": (resolved_filename, file, content_type)}
-    content = file.read(MAX_MESSENGER_FILE_BYTES + 1)
+    content = _read_stream(file)
     validate_file_size(len(content))
     return {"file": (resolved_filename, content, content_type)}
 
@@ -193,12 +201,7 @@ class MessengerResource:
         distinct count must not exceed `MAX_STATUS_IDS`. Raises
         AdsefidValidationError otherwise.
         """
-        validate_ids_count(message_ids, local_ids)
-        params = {
-            key: list(dict.fromkeys(ids))
-            for key, ids in (("message_ids", message_ids), ("local_ids", local_ids))
-            if ids
-        }
+        params = dedupe_ids(message_ids, local_ids)
         data = self._client._request("QUERY", "/v1/messenger/status", json_body=params)
         return parse_object(StatusResponse.from_dict, data)
 
@@ -240,7 +243,7 @@ class AsyncMessengerResource:
         filename: str | None = None,
         content_type: str,
     ) -> UploadMessengerFileResponse:
-        files = _build_files_payload(file, filename, content_type)
+        files = await asyncio.to_thread(_build_files_payload, file, filename, content_type)
         data = await self._client._request("POST", "/v1/messenger/file", files=files)
         return parse_object(UploadMessengerFileResponse.from_dict, data)
 
@@ -266,11 +269,6 @@ class AsyncMessengerResource:
         message_ids: Sequence[str] | None = None,
         local_ids: Sequence[str] | None = None,
     ) -> StatusResponse:
-        validate_ids_count(message_ids, local_ids)
-        params = {
-            key: list(dict.fromkeys(ids))
-            for key, ids in (("message_ids", message_ids), ("local_ids", local_ids))
-            if ids
-        }
+        params = dedupe_ids(message_ids, local_ids)
         data = await self._client._request("QUERY", "/v1/messenger/status", json_body=params)
         return parse_object(StatusResponse.from_dict, data)

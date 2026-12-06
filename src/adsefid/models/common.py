@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from .._serialization import format_datetime, parse_datetime
+from .._serialization import format_datetime, opt_datetime, opt_str, req_int, req_list, req_str
 from ..enums import (
     WebServiceMessageStatus,
     WebServiceResponseCode,
@@ -65,10 +65,10 @@ class CancelledMessageItem:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CancelledMessageItem:
-        status, raw_status = parse_message_status(data["status"])
+        status, raw_status = parse_message_status(req_int(data, "status"))
         return cls(
-            message_id=data["message_id"],
-            local_id=data.get("local_id"),
+            message_id=opt_str(data, "message_id"),
+            local_id=opt_str(data, "local_id"),
             status=status,
             raw_status=raw_status,
         )
@@ -89,10 +89,11 @@ class CancelResponse:
     def from_dict(cls, data: dict[str, Any]) -> CancelResponse:
         return cls(
             cancelled_messages=[
-                CancelledMessageItem.from_dict(item) for item in data.get("cancelled_messages", [])
+                CancelledMessageItem.from_dict(item)
+                for item in req_list(data, "cancelled_messages")
             ],
             failed_to_cancel=[
-                CancelledMessageItem.from_dict(item) for item in data.get("failed_to_cancel", [])
+                CancelledMessageItem.from_dict(item) for item in req_list(data, "failed_to_cancel")
             ],
         )
 
@@ -119,15 +120,15 @@ class StatusReceptor:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> StatusReceptor:
-        status, raw_status = parse_message_status(data["status"])
+        status, raw_status = parse_message_status(req_int(data, "status"))
         return cls(
-            message_id=data["message_id"],
-            local_id=data.get("local_id"),
+            message_id=req_str(data, "message_id"),
+            local_id=opt_str(data, "local_id"),
             status=status,
             raw_status=raw_status,
-            receptor=data["receptor"],
-            send_time=parse_datetime(data.get("send_time")),
-            delivery_time=parse_datetime(data.get("delivery_time")),
+            receptor=req_str(data, "receptor"),
+            send_time=opt_datetime(data, "send_time"),
+            delivery_time=opt_datetime(data, "delivery_time"),
         )
 
 
@@ -140,4 +141,6 @@ class StatusResponse:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> StatusResponse:
-        return cls(receptors=[StatusReceptor.from_dict(item) for item in data.get("receptors", [])])
+        return cls(
+            receptors=[StatusReceptor.from_dict(item) for item in req_list(data, "receptors")]
+        )

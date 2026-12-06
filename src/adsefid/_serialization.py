@@ -4,9 +4,11 @@ import re
 from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, TypeVar
 
 from .exceptions import AdsefidValidationError
+
+_T = TypeVar("_T")
 
 LOCAL_ID_PATTERN = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9\-_.:]{0,34}[A-Za-z0-9])?$")
 
@@ -28,9 +30,61 @@ def to_decimal(value: Any) -> Decimal:
     The transport decodes JSON with `parse_float=Decimal`, so fractional amounts
     arrive exact; an integer converts directly.
     """
-    if isinstance(value, bool) or not isinstance(value, int | Decimal | str):
+    if isinstance(value, bool) or not isinstance(value, int | Decimal):
         raise TypeError(f"expected a JSON number, got {type(value).__name__}")
-    return Decimal(value)
+    result = Decimal(value)
+    if not result.is_finite():
+        raise ValueError("expected a finite JSON number")
+    return result
+
+
+def _field(data: dict[str, Any], key: str, expected: type[_T]) -> _T:
+    value = data[key]
+    if not isinstance(value, expected) or (isinstance(value, bool) and expected is not bool):
+        raise TypeError(f"{key!r} must be {expected.__name__}, got {type(value).__name__}")
+    return value
+
+
+def req_str(data: dict[str, Any], key: str) -> str:
+    return _field(data, key, str)
+
+
+def req_int(data: dict[str, Any], key: str) -> int:
+    return _field(data, key, int)
+
+
+def req_bool(data: dict[str, Any], key: str) -> bool:
+    return _field(data, key, bool)
+
+
+def req_list(data: dict[str, Any], key: str) -> list[Any]:
+    return _field(data, key, list)
+
+
+def req_dict(data: dict[str, Any], key: str) -> dict[str, Any]:
+    return _field(data, key, dict)
+
+
+def req_decimal(data: dict[str, Any], key: str) -> Decimal:
+    return to_decimal(data[key])
+
+
+def opt_str(data: dict[str, Any], key: str) -> str | None:
+    if data.get(key) is None:
+        return None
+    return req_str(data, key)
+
+
+def opt_datetime(data: dict[str, Any], key: str) -> datetime | None:
+    return parse_datetime(opt_str(data, key))
+
+
+def req_counts(data: dict[str, Any], key: str) -> dict[str, int]:
+    counts = req_dict(data, key)
+    for count_key, count in counts.items():
+        if isinstance(count, bool) or not isinstance(count, int):
+            raise TypeError(f"{key!r}[{count_key!r}] must be an integer")
+    return counts
 
 
 _FRACTION = re.compile(r"(\.\d+)")
@@ -101,23 +155,26 @@ def validate_file_size(size: int) -> None:
         )
 
 
-def validate_ids_count(
+def dedupe_ids(
     message_ids: Sequence[str] | None,
     local_ids: Sequence[str] | None,
     *,
     max_total: int = MAX_STATUS_IDS,
-    require_at_least_one: bool = True,
-) -> None:
-    message_id_count = len(message_ids) if message_ids else 0
-    local_id_count = len(local_ids) if local_ids else 0
-    if require_at_least_one and message_id_count == 0 and local_id_count == 0:
+) -> dict[str, list[str]]:
+    deduped = {
+        key: list(dict.fromkeys(ids))
+        for key, ids in (("message_ids", message_ids), ("local_ids", local_ids))
+        if ids
+    }
+    if not deduped:
         raise AdsefidValidationError("At least one of 'message_ids'/'local_ids' is required")
-    combined = len(set(message_ids or ())) + len(set(local_ids or ()))
+    combined = sum(len(ids) for ids in deduped.values())
     if combined > max_total:
         raise AdsefidValidationError(
             "Combined count of distinct 'message_ids'+'local_ids' must be "
             f"<= {max_total}; got {combined}"
         )
+    return deduped
 
 
 def validate_take(take: int | None) -> None:

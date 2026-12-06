@@ -31,6 +31,8 @@ class ClientConfig:
         # 401 from the service. The sibling SDKs reject it at construction too.
         if not self.api_key.strip():
             raise AdsefidValidationError("api_key is required and must be non-blank")
+        if "\r" in self.api_key or "\n" in self.api_key:
+            raise AdsefidValidationError("api_key must contain no line breaks")
         parts = urlsplit(self.base_url.strip())
         if parts.scheme not in ("http", "https") or not parts.netloc:
             raise AdsefidValidationError("base_url must be an absolute http(s) URL")

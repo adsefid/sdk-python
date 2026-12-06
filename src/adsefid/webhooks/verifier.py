@@ -5,11 +5,12 @@ import binascii
 import hashlib
 import hmac
 import json
+import math
 import time
 from collections.abc import Callable
 from typing import Any
 
-from ..exceptions import AdsefidWebhookVerificationError
+from ..exceptions import AdsefidValidationError, AdsefidWebhookVerificationError
 from .events import (
     MessengerStatusWebhookEvent,
     ReceiveWebhookEvent,
@@ -70,9 +71,17 @@ def verify_and_parse_webhook(
             key as `bytes`.
         max_age_seconds: How stale a timestamp may be. Defaults to 5 minutes.
 
-    Raises AdsefidWebhookVerificationError on a non-Base64 secret, a bad
+    Raises AdsefidValidationError for an invalid `max_age_seconds`, and
+    AdsefidWebhookVerificationError on a non-Base64 secret, a bad
     signature, a stale timestamp, or a malformed/unrecognized JSON payload.
     """
+    if (
+        isinstance(max_age_seconds, bool)
+        or not isinstance(max_age_seconds, int | float)
+        or not math.isfinite(max_age_seconds)
+        or max_age_seconds < 0
+    ):
+        raise AdsefidValidationError("max_age_seconds must be a non-negative, finite number")
     body_bytes = raw_body.encode("utf-8") if isinstance(raw_body, str) else raw_body
     key = _decode_secret(secret)
 

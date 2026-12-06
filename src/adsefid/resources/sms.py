@@ -8,8 +8,7 @@ from .._base import parse_object
 from .._serialization import (
     MAX_CANCEL_IDS,
     SMS_MESSAGE_MAX_LENGTH,
-    format_datetime,
-    validate_ids_count,
+    dedupe_ids,
     validate_local_id,
     validate_max_length,
     validate_non_empty,
@@ -65,7 +64,7 @@ def _validate_send_template(request: SendTemplateSmsRequest) -> None:
 
 
 def _validate_cancel(request: CancelSmsRequest) -> None:
-    validate_ids_count(request.message_ids, request.local_ids, max_total=MAX_CANCEL_IDS)
+    dedupe_ids(request.message_ids, request.local_ids, max_total=MAX_CANCEL_IDS)
 
 
 def _receive_query_params(
@@ -77,9 +76,7 @@ def _receive_query_params(
     if count is not None:
         params["count"] = count
     if since is not None:
-        formatted = format_datetime(since)
-        if formatted is not None:
-            params["since"] = formatted
+        params["since"] = since.isoformat()
     return params
 
 
@@ -145,12 +142,7 @@ class SmsResource:
         distinct count must not exceed `MAX_STATUS_IDS`. Raises
         AdsefidValidationError otherwise.
         """
-        validate_ids_count(message_ids, local_ids)
-        params = {
-            key: list(dict.fromkeys(ids))
-            for key, ids in (("message_ids", message_ids), ("local_ids", local_ids))
-            if ids
-        }
+        params = dedupe_ids(message_ids, local_ids)
         data = self._client._request("QUERY", "/v1/sms/status", json_body=params)
         return parse_object(StatusResponse.from_dict, data)
 
@@ -216,12 +208,7 @@ class AsyncSmsResource:
         message_ids: Sequence[str] | None = None,
         local_ids: Sequence[str] | None = None,
     ) -> StatusResponse:
-        validate_ids_count(message_ids, local_ids)
-        params = {
-            key: list(dict.fromkeys(ids))
-            for key, ids in (("message_ids", message_ids), ("local_ids", local_ids))
-            if ids
-        }
+        params = dedupe_ids(message_ids, local_ids)
         data = await self._client._request("QUERY", "/v1/sms/status", json_body=params)
         return parse_object(StatusResponse.from_dict, data)
 

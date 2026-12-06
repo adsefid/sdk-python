@@ -5,7 +5,16 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from .._serialization import parse_datetime, to_decimal
+from .._serialization import (
+    opt_datetime,
+    opt_str,
+    req_bool,
+    req_decimal,
+    req_dict,
+    req_int,
+    req_list,
+    req_str,
+)
 from ..enums import LineSelector, TemplateParameterType, TemplateState, coerce_enum
 
 # --------------------------------------------------------------------------
@@ -25,12 +34,12 @@ class AccountInfo:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AccountInfo:
         return cls(
-            name=data["name"],
-            company_name=data.get("company_name"),
-            credit_left=to_decimal(data["credit_left"]),
-            email=data.get("email"),
-            phone=data.get("phone"),
-            account_status=data["account_status"],
+            name=req_str(data, "name"),
+            company_name=opt_str(data, "company_name"),
+            credit_left=req_decimal(data, "credit_left"),
+            email=opt_str(data, "email"),
+            phone=opt_str(data, "phone"),
+            account_status=req_str(data, "account_status"),
         )
 
 
@@ -49,10 +58,10 @@ class UserLine:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> UserLine:
         return cls(
-            line_number=data["line_number"],
-            line_selector=coerce_enum(LineSelector, data["line_selector"]),
-            line_name=data["line_name"],
-            enabled=data["enabled"],
+            line_number=req_str(data, "line_number"),
+            line_selector=coerce_enum(LineSelector, req_int(data, "line_selector")),
+            line_name=req_str(data, "line_name"),
+            enabled=req_bool(data, "enabled"),
         )
 
 
@@ -69,7 +78,9 @@ class UserProfile:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> UserProfile:
-        return cls(id=data["id"], name=data["name"], messenger=data["messenger"])
+        return cls(
+            id=req_str(data, "id"), name=req_str(data, "name"), messenger=req_str(data, "messenger")
+        )
 
 
 # --------------------------------------------------------------------------
@@ -106,18 +117,18 @@ class UserTemplate:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> UserTemplate:
-        raw_parameters: dict[str, str] = data.get("parameters", {})
         parameters: dict[str, TemplateParameterType | str] = {
-            key: coerce_enum(TemplateParameterType, value) for key, value in raw_parameters.items()
+            key: coerce_enum(TemplateParameterType, value)
+            for key, value in req_dict(data, "parameters").items()
         }
         return cls(
-            template_id=data["template_id"],
-            content=data["content"],
+            template_id=req_str(data, "template_id"),
+            content=req_str(data, "content"),
             parameters=parameters,
-            state=coerce_enum(TemplateState, data["state"]),
-            description=data.get("description"),
-            created_at=parse_datetime(data.get("created_at")),
-            updated_at=parse_datetime(data.get("updated_at")),
+            state=coerce_enum(TemplateState, req_str(data, "state")),
+            description=opt_str(data, "description"),
+            created_at=opt_datetime(data, "created_at"),
+            updated_at=opt_datetime(data, "updated_at"),
         )
 
 
@@ -129,6 +140,6 @@ class GetUserTemplatesResponse:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> GetUserTemplatesResponse:
         return cls(
-            items=[UserTemplate.from_dict(item) for item in data.get("items", [])],
-            total=data["total"],
+            items=[UserTemplate.from_dict(item) for item in req_list(data, "items")],
+            total=req_int(data, "total"),
         )

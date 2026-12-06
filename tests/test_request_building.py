@@ -10,14 +10,11 @@ from tests.conftest import unwrap
 
 
 class TestEncodeQuery:
-    def test_a_list_is_deduplicated_and_joined_with_literal_commas(self) -> None:
-        assert encode_query({"local_ids": ["a", "b", "a"]}) == "local_ids=a,b"
-
-    def test_values_are_escaped_but_the_separator_is_not(self) -> None:
-        assert encode_query({"local_ids": ["a b", "c&d"]}) == "local_ids=a%20b,c%26d"
+    def test_values_are_escaped(self) -> None:
+        assert encode_query({"line_number": "a b&c"}) == "line_number=a%20b%26c"
 
     def test_empty_and_missing_values_are_omitted(self) -> None:
-        assert encode_query({"message_ids": [], "local_ids": None, "count": 3}) == "count=3"
+        assert encode_query({"since": "", "line_number": None, "count": 3}) == "count=3"
         assert encode_query(None) == ""
 
 

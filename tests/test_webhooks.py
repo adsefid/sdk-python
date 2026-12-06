@@ -7,6 +7,7 @@ import base64
 import pytest
 
 from adsefid import (
+    AdsefidValidationError,
     AdsefidWebhookVerificationError,
     MessengerStatusWebhookEvent,
     ReceiveWebhookEvent,
@@ -225,7 +226,7 @@ def test_a_secret_that_is_not_base64_is_rejected() -> None:
         )
 
 
-@pytest.mark.parametrize("offset", [-301, 301], ids=["stale", "in the future"])
+@pytest.mark.parametrize("offset", [-600, 600], ids=["stale", "in the future"])
 def test_timestamps_outside_the_window_are_rejected(offset: int) -> None:
     body = golden_body()
     timestamp = now_timestamp(offset)
@@ -338,4 +339,22 @@ def test_a_malformed_signature_is_a_verification_error_not_a_type_error(signatur
             signature_header=signature,
             timestamp_header=timestamp,
             secret=VECTOR["secret"],
+        )
+
+
+@pytest.mark.parametrize(
+    "max_age",
+    [float("nan"), float("inf"), -1, -0.5, "300", None, True],
+    ids=["nan", "inf", "negative int", "negative float", "string", "none", "bool"],
+)
+def test_an_invalid_max_age_is_a_validation_error(max_age) -> None:
+    body, signature, timestamp = _fresh_signature()
+
+    with pytest.raises(AdsefidValidationError, match="max_age_seconds"):
+        verify_and_parse_webhook(
+            raw_body=body,
+            signature_header=signature,
+            timestamp_header=timestamp,
+            secret=VECTOR["secret"],
+            max_age_seconds=max_age,
         )

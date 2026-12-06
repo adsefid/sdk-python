@@ -306,3 +306,42 @@ async def test_a_malformed_model_body_is_a_transport_error_not_a_key_error(
 
     with pytest.raises(AdsefidTransportError):
         await unwrap(client.user.get_templates())
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param('{"name":"X"}', id="missing code"),
+        pytest.param('{"code":"2024","name":"X"}', id="string code"),
+        pytest.param('{"code":true,"name":"X"}', id="bool code"),
+        pytest.param('{"code":2.5,"name":"X"}', id="float code"),
+        pytest.param('{"code":2024}', id="missing name"),
+        pytest.param('{"code":2024,"name":7}', id="non-string name"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("http_status", "exception", "code", "name"),
+    [
+        (400, AdsefidApiError, -1, "UNKNOWN_ERROR"),
+        (429, AdsefidRateLimitError, 2036, "RATE_LIMITED"),
+    ],
+)
+async def test_an_unusable_error_envelope_is_treated_as_no_envelope(
+    make_client, error, http_status, exception, code, name
+) -> None:
+    body = f'{{"status":"error","error":{error}}}'.encode()
+    client, _ = make_client(status_code=http_status, content=body)
+
+    with pytest.raises(exception) as caught:
+        await unwrap(client.user.get_info())
+
+    assert caught.value.code == code
+    assert caught.value.name == name
+    assert caught.value.http_status_code == http_status
+
+
+async def test_a_2xx_with_an_unusable_error_envelope_is_a_transport_error(make_client) -> None:
+    client, _ = make_client(status_code=200, content=b'{"status":"error","error":{"name":"X"}}')
+
+    with pytest.raises(AdsefidTransportError):
+        await unwrap(client.user.get_info())

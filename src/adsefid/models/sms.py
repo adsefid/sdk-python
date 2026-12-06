@@ -5,7 +5,18 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from .._serialization import format_datetime, parse_datetime, to_decimal
+from .._serialization import (
+    format_datetime,
+    opt_datetime,
+    opt_str,
+    req_bool,
+    req_counts,
+    req_decimal,
+    req_dict,
+    req_int,
+    req_list,
+    req_str,
+)
 from ..enums import (
     ERROR_CODE_MIN,
     LineSelector,
@@ -66,20 +77,20 @@ class SendSingleSmsResponse:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SendSingleSmsResponse:
-        status, raw_status = parse_message_status(data["status"])
+        status, raw_status = parse_message_status(req_int(data, "status"))
         return cls(
-            group_id=data["group_id"],
-            local_id=data.get("local_id"),
+            group_id=req_str(data, "group_id"),
+            local_id=opt_str(data, "local_id"),
             status=status,
             raw_status=raw_status,
-            line_number=data["line_number"],
-            line_selector=coerce_enum(LineSelector, data["line_selector"]),
-            cost=to_decimal(data["cost"]),
-            receptor=data["receptor"],
-            send_time=parse_datetime(data.get("send_time")),
-            message_id=data["message_id"],
-            segment_count=data["segment_count"],
-            hide=data["hide"],
+            line_number=req_str(data, "line_number"),
+            line_selector=coerce_enum(LineSelector, req_int(data, "line_selector")),
+            cost=req_decimal(data, "cost"),
+            receptor=req_str(data, "receptor"),
+            send_time=opt_datetime(data, "send_time"),
+            message_id=req_str(data, "message_id"),
+            segment_count=req_int(data, "segment_count"),
+            hide=req_bool(data, "hide"),
         )
 
 
@@ -148,15 +159,15 @@ class BulkReceptorResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> BulkReceptorResult:
-        status, raw_status = parse_message_status(data["status"])
+        status, raw_status = parse_message_status(req_int(data, "status"))
         return cls(
-            message_id=data.get("message_id"),
-            receptor=data["receptor"],
-            local_id=data.get("local_id"),
+            message_id=opt_str(data, "message_id"),
+            receptor=req_str(data, "receptor"),
+            local_id=opt_str(data, "local_id"),
             status=status,
             raw_status=raw_status,
-            hide=data["hide"],
-            cost=to_decimal(data["cost"]),
+            hide=req_bool(data, "hide"),
+            cost=req_decimal(data, "cost"),
         )
 
 
@@ -176,16 +187,16 @@ class SendBulkSmsResponse:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SendBulkSmsResponse:
         return cls(
-            group_id=data["group_id"],
-            receptors=[BulkReceptorResult.from_dict(item) for item in data["receptors"]],
-            message=data["message"],
-            segment_count=data["segment_count"],
-            send_time=parse_datetime(data.get("send_time")),
-            line_number=data["line_number"],
-            line_selector=coerce_enum(LineSelector, data["line_selector"]),
-            counts=dict(data.get("counts", {})),
-            total_count=data["total_count"],
-            total_cost=to_decimal(data["total_cost"]),
+            group_id=req_str(data, "group_id"),
+            receptors=[BulkReceptorResult.from_dict(item) for item in req_list(data, "receptors")],
+            message=req_str(data, "message"),
+            segment_count=req_int(data, "segment_count"),
+            send_time=opt_datetime(data, "send_time"),
+            line_number=req_str(data, "line_number"),
+            line_selector=coerce_enum(LineSelector, req_int(data, "line_selector")),
+            counts=req_counts(data, "counts"),
+            total_count=req_int(data, "total_count"),
+            total_cost=req_decimal(data, "total_cost"),
         )
 
 
@@ -255,17 +266,17 @@ class P2PMessageResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> P2PMessageResult:
-        status, raw_status = parse_message_status(data["status"])
+        status, raw_status = parse_message_status(req_int(data, "status"))
         return cls(
-            message_id=data.get("message_id"),
-            receptor=data["receptor"],
+            message_id=opt_str(data, "message_id"),
+            receptor=req_str(data, "receptor"),
             status=status,
             raw_status=raw_status,
-            local_id=data.get("local_id"),
-            message=data["message"],
-            hide=data["hide"],
-            segment_count=data["segment_count"],
-            cost=to_decimal(data["cost"]),
+            local_id=opt_str(data, "local_id"),
+            message=req_str(data, "message"),
+            hide=req_bool(data, "hide"),
+            segment_count=req_int(data, "segment_count"),
+            cost=req_decimal(data, "cost"),
         )
 
 
@@ -282,13 +293,13 @@ class SendP2PSmsResponse:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SendP2PSmsResponse:
         return cls(
-            group_id=data["group_id"],
-            messages=[P2PMessageResult.from_dict(item) for item in data["messages"]],
-            send_time=parse_datetime(data.get("send_time")),
-            line_number=data["line_number"],
-            line_selector=coerce_enum(LineSelector, data["line_selector"]),
-            total_cost=to_decimal(data["total_cost"]),
-            counts=dict(data.get("counts", {})),
+            group_id=req_str(data, "group_id"),
+            messages=[P2PMessageResult.from_dict(item) for item in req_list(data, "messages")],
+            send_time=opt_datetime(data, "send_time"),
+            line_number=req_str(data, "line_number"),
+            line_selector=coerce_enum(LineSelector, req_int(data, "line_selector")),
+            total_cost=req_decimal(data, "total_cost"),
+            counts=req_counts(data, "counts"),
         )
 
 
@@ -343,23 +354,23 @@ class SendTemplateSmsResponse:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> SendTemplateSmsResponse:
-        status, raw_status = parse_message_status(data["status"])
+        status, raw_status = parse_message_status(req_int(data, "status"))
         return cls(
-            group_id=data["group_id"],
-            message_id=data["message_id"],
+            group_id=req_str(data, "group_id"),
+            message_id=req_str(data, "message_id"),
             status=status,
             raw_status=raw_status,
-            local_id=data.get("local_id"),
-            line_number=data["line_number"],
-            template_id=data["template_id"],
-            send_time=parse_datetime(data.get("send_time")),
-            expiry_date=parse_datetime(data.get("expiry_date")),
-            line_selector=coerce_enum(LineSelector, data["line_selector"]),
-            cost=to_decimal(data["cost"]),
-            receptor=data["receptor"],
-            message=data["message"],
-            segment_count=data["segment_count"],
-            parameters=dict(data.get("parameters", {})),
+            local_id=opt_str(data, "local_id"),
+            line_number=req_str(data, "line_number"),
+            template_id=req_str(data, "template_id"),
+            send_time=opt_datetime(data, "send_time"),
+            expiry_date=opt_datetime(data, "expiry_date"),
+            line_selector=coerce_enum(LineSelector, req_int(data, "line_selector")),
+            cost=req_decimal(data, "cost"),
+            receptor=req_str(data, "receptor"),
+            message=req_str(data, "message"),
+            segment_count=req_int(data, "segment_count"),
+            parameters=req_dict(data, "parameters"),
         )
 
 
@@ -397,10 +408,10 @@ class ReceivedSmsMessage:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ReceivedSmsMessage:
         return cls(
-            message=data["message"],
-            line_number=data["line_number"],
-            receive_date=parse_datetime(data.get("receive_date")),
-            sender=data["sender"],
+            message=req_str(data, "message"),
+            line_number=req_str(data, "line_number"),
+            receive_date=opt_datetime(data, "receive_date"),
+            sender=req_str(data, "sender"),
         )
 
 
@@ -411,5 +422,5 @@ class GetReceivedSmsResponse:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> GetReceivedSmsResponse:
         return cls(
-            messages=[ReceivedSmsMessage.from_dict(item) for item in data.get("messages", [])]
+            messages=[ReceivedSmsMessage.from_dict(item) for item in req_list(data, "messages")]
         )

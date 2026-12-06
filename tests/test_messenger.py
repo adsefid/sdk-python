@@ -195,7 +195,7 @@ class TestBuildFilesPayload:
         with source.open("rb") as handle:
             payload = _build_files_payload(handle, None, "image/png")
             assert payload["file"][0] == "banner.png"
-            assert payload["file"][1] is handle
+            assert payload["file"][1] == b"\x89PNG"
 
     @pytest.mark.parametrize(
         ("size", "accepted"),
@@ -211,6 +211,37 @@ class TestBuildFilesPayload:
                 _build_files_payload(source, None, "video/mp4")
             with pytest.raises(AdsefidValidationError):
                 _build_files_payload(io.BytesIO(source), "a.mp4", "video/mp4")
+
+    def test_a_stream_uploads_only_the_bytes_after_its_position(self) -> None:
+        stream = io.BytesIO(b"headerbody")
+        stream.seek(6)
+
+        assert _build_files_payload(stream, "a.bin", "text/plain")["file"][1] == b"body"
+
+    def test_short_reads_are_accumulated_until_eof(self) -> None:
+        class Trickle(io.RawIOBase):
+            def __init__(self) -> None:
+                self._data = io.BytesIO(b"abcdef")
+
+            def readable(self) -> bool:
+                return True
+
+            def read(self, size: int = -1) -> bytes:
+                return self._data.read(min(size, 2))
+
+        payload = _build_files_payload(Trickle(), "a.bin", "text/plain")  # type: ignore[arg-type]
+
+        assert payload["file"][1] == b"abcdef"
+
+    def test_the_limit_applies_to_the_bytes_after_the_current_position(self) -> None:
+        within = io.BytesIO(b"\0" * (MAX_MESSENGER_FILE_BYTES + 10))
+        within.seek(10)
+        assert len(_build_files_payload(within, "a", "x/y")["file"][1]) == MAX_MESSENGER_FILE_BYTES
+
+        over = io.BytesIO(b"\0" * (MAX_MESSENGER_FILE_BYTES + 10))
+        over.seek(9)
+        with pytest.raises(AdsefidValidationError):
+            _build_files_payload(over, "a", "x/y")
 
     def test_a_blank_content_type_is_rejected(self) -> None:
         with pytest.raises(AdsefidValidationError):
@@ -258,5 +289,35 @@ async def test_validation_rejects_before_any_request_is_sent(make_client, build)
 
     with pytest.raises(AdsefidValidationError):
         await unwrap(build(client))
+
+    assert recorder.requests == []
+
+
+async def test_upload_from_a_mid_stream_position_sends_only_the_remainder(make_client) -> None:
+    client, recorder = make_client(
+        content=fixture_bytes("envelopes/messenger.upload_file.success.json")
+    )
+    stream = io.BytesIO(b"headerbody")
+    stream.seek(6)
+
+    await unwrap(client.messenger.upload_file(stream, filename="a.bin", content_type="text/plain"))
+
+    content_type = recorder.only.headers["Content-Type"]
+    parsed = email.message_from_bytes(
+        f"Content-Type: {content_type}\r\n\r\n".encode() + recorder.only.content
+    )
+    parts = [part for part in parsed.walk() if not part.is_multipart()]
+    assert parts[0].get_payload(decode=True) == b"body"
+
+
+async def test_an_oversized_remainder_is_rejected_before_any_request(make_client) -> None:
+    client, recorder = make_client(
+        content=fixture_bytes("envelopes/messenger.upload_file.success.json")
+    )
+    stream = io.BytesIO(b"\0" * (MAX_MESSENGER_FILE_BYTES + 5))
+    stream.seek(4)
+
+    with pytest.raises(AdsefidValidationError):
+        await unwrap(client.messenger.upload_file(stream, content_type="text/plain"))
 
     assert recorder.requests == []
