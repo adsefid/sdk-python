@@ -39,6 +39,37 @@ class TestClientConfig:
         with pytest.raises(AdsefidValidationError, match="user_agent"):
             ClientConfig(api_key="k", user_agent=user_agent)
 
+    @pytest.mark.parametrize(
+        "api_key", ["a\nb", "a\rb", "key\r\nX-Evil: 1", "clé", "کلید"], ids=repr
+    )
+    def test_an_api_key_that_cannot_be_a_header_value_is_rejected(self, api_key: str) -> None:
+        with pytest.raises(AdsefidValidationError, match="api_key"):
+            ClientConfig(api_key=api_key)
+
+    def test_a_non_ascii_user_agent_is_rejected(self) -> None:
+        with pytest.raises(AdsefidValidationError, match="user_agent"):
+            ClientConfig(api_key="k", user_agent="agent/é")
+
+    @pytest.mark.parametrize(
+        "base_url",
+        [
+            "https://h/api?x=1",
+            "https://h/api#frag",
+            "https://h/api?",
+            "https://h/api#",
+            "http://[x",
+        ],
+    )
+    def test_a_base_url_with_a_query_or_fragment_is_rejected(self, base_url: str) -> None:
+        with pytest.raises(AdsefidValidationError, match="base_url"):
+            ClientConfig(api_key="k", base_url=base_url)
+
+    def test_the_base_url_is_stored_stripped(self) -> None:
+        assert ClientConfig(api_key="k", base_url="  https://h/api  ").base_url == "https://h/api"
+
+    def test_the_repr_hides_the_api_key(self) -> None:
+        assert "secret-key-value" not in repr(ClientConfig(api_key="secret-key-value"))
+
 
 class TestClientConstruction:
     @pytest.mark.parametrize("cls", [AdsefidClient, AdsefidAsyncClient])

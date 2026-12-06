@@ -1,5 +1,4 @@
-# Targets run through uv. CI installs the dev extra with pip and overrides
-# RUN= and BUILD= to call the tools directly.
+# Targets run through uv; override RUN= and BUILD= to call the tools directly.
 RUN ?= uv run --extra dev
 BUILD ?= uv build
 

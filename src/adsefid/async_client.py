@@ -6,7 +6,7 @@ from typing import Any
 
 import httpx
 
-from ._base import QueryValue, build_request_kwargs, parse_success_data, wrap_transport_error
+from ._base import QueryValue, RequestBuilder, parse_success_data, wrap_transport_error
 from .config import DEFAULT_BASE_URL, DEFAULT_TIMEOUT_SECONDS, DEFAULT_USER_AGENT, ClientConfig
 from .resources.messenger import AsyncMessengerResource
 from .resources.sms import AsyncSmsResource
@@ -33,8 +33,9 @@ class AdsefidAsyncClient:
 
         Args:
             api_key: Sent as the `X-API-KEY` header on every request.
-            base_url: API origin, an absolute http(s) URL; override only to target a
-                non-production environment.
+            base_url: API base URL, an absolute http(s) URL that may include a path
+                but no query or fragment; surrounding whitespace is stripped. Override
+                only to target a non-production environment.
             timeout: Per-request timeout in seconds, a positive finite number,
                 passed to `httpx.AsyncClient`. Ignored if `http_client` is given.
             user_agent: Value sent in the `User-Agent` header. Defaults to
@@ -50,6 +51,9 @@ class AdsefidAsyncClient:
             base_url=base_url,
             timeout=timeout,
             user_agent=user_agent,
+        )
+        self._builder = RequestBuilder(
+            self._config.base_url, self._config.api_key, self._config.user_agent
         )
         self._http_client = http_client or httpx.AsyncClient(timeout=timeout)
         self._owns_http_client = http_client is None
@@ -70,6 +74,7 @@ class AdsefidAsyncClient:
         config = replace(self._config, timeout=timeout)
         clone = object.__new__(AdsefidAsyncClient)
         clone._config = config
+        clone._builder = self._builder
         clone._http_client = self._http_client
         clone._owns_http_client = False
         clone._request_timeout = timeout
@@ -85,15 +90,8 @@ class AdsefidAsyncClient:
         query_params: Mapping[str, QueryValue] | None = None,
         files: dict[str, Any] | None = None,
     ) -> dict[str, Any] | list[Any]:
-        kwargs = build_request_kwargs(
-            method=method,
-            base_url=self._config.base_url,
-            path=path,
-            api_key=self._config.api_key,
-            user_agent=self._config.user_agent,
-            json_body=json_body,
-            query_params=query_params,
-            files=files,
+        kwargs = self._builder.build(
+            method, path, json_body=json_body, query_params=query_params, files=files
         )
         if self._request_timeout is not None:
             kwargs["timeout"] = self._request_timeout

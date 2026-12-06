@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from .enums import WebServiceResponseCode
-from .models.errors import ApiErrorDetails
+
+if TYPE_CHECKING:
+    from .models.errors import ApiErrorDetails
 
 
 class AdsefidError(Exception):
@@ -18,8 +22,8 @@ class AdsefidApiError(AdsefidError):
     Attributes:
         code: The parsed `WebServiceResponseCode` member, or the raw `int` if the
             server returned a code not yet in that enum.
-        name: The error name string from the response envelope (or a synthesized
-            `HTTP_<status>` when the body had no error envelope).
+        name: The error name string from the response envelope, or `UNKNOWN_ERROR`
+            (code `-1`) when a non-2xx body had no error envelope.
         http_status_code: The HTTP status code of the response.
         details: Structured field/item error details, or `None` when absent.
     """
@@ -47,11 +51,14 @@ class AdsefidApiError(AdsefidError):
 
 
 class AdsefidRateLimitError(AdsefidApiError):
-    """Raised for WebServiceResponseCode 2035/2036, or a bare HTTP 429 with an unparseable body."""
+    """Raised for any HTTP 429 and for WebServiceResponseCode 2035/2036."""
 
 
 class AdsefidTransportError(AdsefidError):
-    """Wraps a network-level failure (connection error, timeout, etc.)."""
+    """Raised for a network-level failure (connection error, timeout, etc.).
+
+    Also raised when a 2xx response body is not a valid success payload.
+    """
 
 
 class AdsefidWebhookVerificationError(AdsefidError):

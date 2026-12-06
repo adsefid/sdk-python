@@ -4,17 +4,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from .._serialization import parse_datetime
+from .._serialization import (
+    _opt_datetime,
+    _opt_str,
+    _req_datetime,
+    _req_int,
+    _req_items,
+    _req_str,
+)
 from ..enums import WebServiceMessageStatus, parse_message_status
-
-
-def _parse_required_datetime(value: Any) -> datetime:
-    if not isinstance(value, str):
-        raise TypeError("required datetime field must be a string")
-    parsed = parse_datetime(value)
-    if parsed is None:
-        raise ValueError("required datetime field is missing")
-    return parsed
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,11 +26,11 @@ class ReceiveWebhookItem:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ReceiveWebhookItem:
         return cls(
-            id=data["id"],
-            line_number=data["line_number"],
-            sender=data["sender"],
-            message=data["message"],
-            receive_date=parse_datetime(data.get("receive_date")),
+            id=_req_int(data, "id"),
+            line_number=_req_str(data, "line_number"),
+            sender=_req_str(data, "sender"),
+            message=_req_str(data, "message"),
+            receive_date=_opt_datetime(data, "receive_date"),
         )
 
 
@@ -48,12 +46,12 @@ class ReceiveWebhookEvent:
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> ReceiveWebhookEvent:
         return cls(
-            id=payload["id"],
+            id=_req_str(payload, "id"),
             type="receive",
-            occurred_at=_parse_required_datetime(payload["occurred_at"]),
-            attempt=payload["attempt"],
-            version=payload["version"],
-            data=[ReceiveWebhookItem.from_dict(item) for item in payload["data"]],
+            occurred_at=_req_datetime(payload, "occurred_at"),
+            attempt=_req_int(payload, "attempt"),
+            version=_req_str(payload, "version"),
+            data=_req_items(payload, "data", ReceiveWebhookItem.from_dict),
         )
 
 
@@ -67,13 +65,15 @@ class StatusWebhookItem:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> StatusWebhookItem:
-        status_delivery, raw_status_delivery = parse_message_status(data["status_delivery"])
+        status_delivery, raw_status_delivery = parse_message_status(
+            _req_int(data, "status_delivery")
+        )
         return cls(
-            id=data["id"],
-            local_id=data.get("local_id"),
+            id=_req_str(data, "id"),
+            local_id=_opt_str(data, "local_id"),
             status_delivery=status_delivery,
             raw_status_delivery=raw_status_delivery,
-            delivery_time=parse_datetime(data.get("delivery_time")),
+            delivery_time=_opt_datetime(data, "delivery_time"),
         )
 
 
@@ -89,12 +89,12 @@ class StatusWebhookEvent:
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> StatusWebhookEvent:
         return cls(
-            id=payload["id"],
+            id=_req_str(payload, "id"),
             type="status",
-            occurred_at=_parse_required_datetime(payload["occurred_at"]),
-            attempt=payload["attempt"],
-            version=payload["version"],
-            data=[StatusWebhookItem.from_dict(item) for item in payload["data"]],
+            occurred_at=_req_datetime(payload, "occurred_at"),
+            attempt=_req_int(payload, "attempt"),
+            version=_req_str(payload, "version"),
+            data=_req_items(payload, "data", StatusWebhookItem.from_dict),
         )
 
 
@@ -110,12 +110,12 @@ class MessengerStatusWebhookEvent:
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> MessengerStatusWebhookEvent:
         return cls(
-            id=payload["id"],
+            id=_req_str(payload, "id"),
             type="messenger.status",
-            occurred_at=_parse_required_datetime(payload["occurred_at"]),
-            attempt=payload["attempt"],
-            version=payload["version"],
-            data=[StatusWebhookItem.from_dict(item) for item in payload["data"]],
+            occurred_at=_req_datetime(payload, "occurred_at"),
+            attempt=_req_int(payload, "attempt"),
+            version=_req_str(payload, "version"),
+            data=_req_items(payload, "data", StatusWebhookItem.from_dict),
         )
 
 

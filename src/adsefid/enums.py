@@ -1,9 +1,10 @@
 """Enumerations defined by the adsefid.com Web Service API (doc section 3)."""
 
 from enum import Enum, IntEnum
-from typing import Any, TypeVar
+from typing import TypeVar
 
 _E = TypeVar("_E", bound=Enum)
+_Raw = TypeVar("_Raw", int, str)
 
 
 class LineSelector(IntEnum):
@@ -123,8 +124,10 @@ ERROR_CODE_MIN = 2000
 def parse_message_status(value: int) -> tuple[WebServiceMessageStatus | None, int]:
     """Permissively parse a WebServiceMessageStatus, tolerating unknown future codes.
 
-    Returns (enum_member_or_None, raw_int).
+    Returns (enum_member_or_None, raw_int). Raises `TypeError` unless `value` is an `int`.
     """
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"message status must be an integer, got {type(value).__name__}")
     try:
         return WebServiceMessageStatus(value), value
     except ValueError:
@@ -142,7 +145,7 @@ def parse_response_code(value: int) -> tuple[WebServiceResponseCode | None, int]
         return None, value
 
 
-def coerce_enum(enum_type: type[_E], value: Any) -> _E | Any:
+def coerce_enum(enum_type: type[_E], value: _Raw) -> _E | _Raw:
     """Return the enum member for `value`, or `value` unchanged if the SDK does not know it yet."""
     try:
         return enum_type(value)

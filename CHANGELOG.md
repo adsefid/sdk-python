@@ -19,6 +19,18 @@
 - `base_url` must be an absolute http(s) URL and `timeout` positive and finite.
 
 ### Fixed
+- Response models are decoded strictly: a missing or wrong-typed required field, a boolean where
+  an integer is expected, a string where a money amount is expected, or a timestamp without an
+  offset raises `AdsefidTransportError` instead of being defaulted or coerced. Required list and
+  object members (`receptors`, `counts`, `parameters`, ...) are no longer defaulted to empty.
+- An API key or user agent with a line break or non-ASCII character, and a `base_url` with a
+  query or fragment, raise `AdsefidValidationError` at construction; `base_url` is stored
+  stripped, and `ClientConfig`'s `repr` no longer shows the API key.
+- A `local_id` with a trailing newline is rejected.
+- Status lookups deduplicate ids once, and a bare `str` for `message_ids`/`local_ids` raises
+  `AdsefidValidationError` instead of being split into characters.
+- Uploads from a non-seekable stream are read to the end instead of one `read()`.
+- An error envelope without an integer `code` has code `-1` instead of the HTTP status.
 - Timestamps with 7 fractional digits, which the service sends, now parse on Python 3.10.
 - Status lookups send ids joined by literal commas, and a GET whose path and query pass 8,000
   characters raises `AdsefidValidationError` instead of reaching the gateway's HTML 414.
@@ -28,6 +40,7 @@
   `httpx.RequestError` is wrapped.
 
 ### Added
+- Python 3.15 in CI and classifiers; CI installs from the lockfile.
 - `client.with_options(timeout=...)` on both clients.
 - `MAX_MESSENGER_FILE_BYTES`; uploads above 15 MiB are rejected before sending.
 - Python 3.14 in CI and classifiers; the Makefile runs through `uv`.

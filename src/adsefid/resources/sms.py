@@ -9,7 +9,7 @@ from .._serialization import (
     MAX_CANCEL_IDS,
     SMS_MESSAGE_MAX_LENGTH,
     format_datetime,
-    validate_ids_count,
+    id_lookup,
     validate_local_id,
     validate_max_length,
     validate_non_empty,
@@ -65,7 +65,7 @@ def _validate_send_template(request: SendTemplateSmsRequest) -> None:
 
 
 def _validate_cancel(request: CancelSmsRequest) -> None:
-    validate_ids_count(request.message_ids, request.local_ids, max_total=MAX_CANCEL_IDS)
+    id_lookup(request.message_ids, request.local_ids, max_total=MAX_CANCEL_IDS)
 
 
 def _receive_query_params(
@@ -145,12 +145,7 @@ class SmsResource:
         distinct count must not exceed `MAX_STATUS_IDS`. Raises
         AdsefidValidationError otherwise.
         """
-        validate_ids_count(message_ids, local_ids)
-        params = {
-            key: list(dict.fromkeys(ids))
-            for key, ids in (("message_ids", message_ids), ("local_ids", local_ids))
-            if ids
-        }
+        params = id_lookup(message_ids, local_ids)
         data = self._client._request("QUERY", "/v1/sms/status", json_body=params)
         return parse_object(StatusResponse.from_dict, data)
 
@@ -173,7 +168,7 @@ class SmsResource:
         """Fetch inbound SMS received on a line (`GET /v1/sms/receive`).
 
         Raises AdsefidValidationError if `line_number` is empty or `count` is not in
-        `(0, MAX_RECEIVE_COUNT)`.
+        `[MIN_RECEIVE_COUNT, MAX_RECEIVE_COUNT]`.
         """
         params = _receive_query_params(line_number, count, since)
         data = self._client._request("GET", "/v1/sms/receive", query_params=params)
@@ -216,12 +211,7 @@ class AsyncSmsResource:
         message_ids: Sequence[str] | None = None,
         local_ids: Sequence[str] | None = None,
     ) -> StatusResponse:
-        validate_ids_count(message_ids, local_ids)
-        params = {
-            key: list(dict.fromkeys(ids))
-            for key, ids in (("message_ids", message_ids), ("local_ids", local_ids))
-            if ids
-        }
+        params = id_lookup(message_ids, local_ids)
         data = await self._client._request("QUERY", "/v1/sms/status", json_body=params)
         return parse_object(StatusResponse.from_dict, data)
 

@@ -17,9 +17,9 @@ from adsefid._serialization import (
     MIN_TEMPLATE_TAKE,
     SMS_MESSAGE_MAX_LENGTH,
     format_datetime,
+    id_lookup,
     parse_datetime,
     utf16_length,
-    validate_ids_count,
     validate_local_id,
     validate_max_length,
     validate_non_empty,
@@ -43,6 +43,10 @@ class TestLocalId:
 
     def test_none_is_not_supplied(self) -> None:
         validate_local_id(None)
+
+    def test_a_trailing_newline_is_rejected(self) -> None:
+        with pytest.raises(AdsefidValidationError):
+            validate_local_id("abc\n")
 
     def test_the_field_name_reaches_the_message(self) -> None:
         with pytest.raises(AdsefidValidationError, match="receptors\\[\\].local_id"):
@@ -105,26 +109,42 @@ class TestLimitsMatchTheService:
         assert MAX_TEMPLATE_TAKE == limits["templates_take_max"]
 
 
-class TestValidateIdsCount:
+class TestIdLookup:
     def test_requires_at_least_one_list(self) -> None:
         with pytest.raises(AdsefidValidationError):
-            validate_ids_count(None, None)
+            id_lookup(None, None)
+        with pytest.raises(AdsefidValidationError):
+            id_lookup([], [])
 
     @pytest.mark.parametrize(
-        ("message_ids", "local_ids"),
-        [(["a"], None), (None, ["b"]), (["a"], ["b"])],
+        ("message_ids", "local_ids", "body"),
+        [
+            (["a"], None, {"message_ids": ["a"]}),
+            (None, ["b"], {"local_ids": ["b"]}),
+            (["a", "a"], ["b"], {"message_ids": ["a"], "local_ids": ["b"]}),
+        ],
     )
-    def test_accepts_either_or_both(self, message_ids, local_ids) -> None:
-        validate_ids_count(message_ids, local_ids)
+    def test_builds_a_deduplicated_body(self, message_ids, local_ids, body) -> None:
+        assert id_lookup(message_ids, local_ids) == body
 
     def test_the_combined_ceiling_is_inclusive(self) -> None:
-        validate_ids_count([f"m{i}" for i in range(MAX_STATUS_IDS)], None)
+        id_lookup([f"m{i}" for i in range(MAX_STATUS_IDS)], None)
 
         with pytest.raises(AdsefidValidationError):
-            validate_ids_count([f"m{i}" for i in range(MAX_STATUS_IDS + 1)], None)
+            id_lookup([f"m{i}" for i in range(MAX_STATUS_IDS + 1)], None)
+
+    def test_the_ceiling_counts_both_lists(self) -> None:
+        with pytest.raises(AdsefidValidationError):
+            id_lookup(["m1"], [f"l{i}" for i in range(MAX_STATUS_IDS)])
 
     def test_duplicates_collapse_before_the_ceiling_is_applied(self) -> None:
-        validate_ids_count(["same"] * (MAX_STATUS_IDS + 50), None)
+        assert id_lookup(["same"] * (MAX_STATUS_IDS + 50), None) == {"message_ids": ["same"]}
+
+    @pytest.mark.parametrize("key", ["message_ids", "local_ids"])
+    def test_a_bare_string_is_rejected(self, key: str) -> None:
+        kwargs: dict[str, object] = {"message_ids": None, "local_ids": None, key: "abc"}
+        with pytest.raises(AdsefidValidationError, match=key):
+            id_lookup(**kwargs)  # type: ignore[arg-type]
 
 
 class TestNumericBounds:
@@ -172,8 +192,26 @@ class TestDatetimes:
         assert parse_datetime(format_datetime(value)) == value
 
     def test_none_passes_through(self) -> None:
-        assert parse_datetime(None) is None
         assert format_datetime(None) is None
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "2026-04-04T11:00:00",
+            "2026-04-04T11:00:00.12345678Z",
+            "2026-04-04T11:00:00.Z",
+            "2026-04-04",
+            "now",
+            "1",
+            "",
+            "2026-04-04 11:00:00Z",
+            "2026-13-04T11:00:00Z",
+            "2026-04-04T11:00:00+0330",
+        ],
+    )
+    def test_a_value_without_an_offset_or_outside_the_shape_is_rejected(self, raw: str) -> None:
+        with pytest.raises(ValueError):
+            parse_datetime(raw)
 
     @pytest.mark.parametrize(
         ("raw", "microsecond"),
