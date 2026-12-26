@@ -51,6 +51,7 @@ class TestPermissiveParsing:
 
     def test_a_known_message_status_yields_the_member(self) -> None:
         assert parse_message_status(1002) == (WebServiceMessageStatus.DELIVERED, 1002)
+        assert parse_message_status(1017) == (WebServiceMessageStatus.PROCESSING_FAILED, 1017)
 
     def test_an_unknown_message_status_yields_the_raw_int(self) -> None:
         assert parse_message_status(1998) == (None, 1998)

@@ -9,7 +9,7 @@ messages, reads inbound SMS, looks up account data, and verifies signed webhooks
 client and an async client with the same methods.
 
 It needs Python 3.10 or later and [`httpx`](https://www.python-httpx.org/), its only dependency.
-It is fully typed (`py.typed`) and verified against API documentation **v1.15.0**. Sibling SDKs
+It is fully typed (`py.typed`) and verified against API documentation **v1.16.0**. Sibling SDKs
 exist for .NET, Go, JavaScript and PHP with the same shape.
 
 ## Install
@@ -111,6 +111,12 @@ Cancel accepts messages that are awaiting approval, queued or scheduled, with no
 most 2,000 distinct IDs across both lists. Status lookups use `QUERY` with JSON arrays, supporting up to 2,000 distinct IDs in one request.
 Unmatched cancellation IDs appear in `failed_to_cancel` with error codes 2046 or 2029; a missing
 local ID match has a null message ID. Check each item's status or error code.
+
+`PROCESSING_FAILED` (1017) means an accepted SMS or Messenger message failed before dispatch.
+The service refunds the charge. For 48 hours, status lookups return null `send_time` and
+`delivery_time`. Status webhooks report 1017 in `status_delivery` and the failure time in
+`delivery_time`. You can retry with the same `local_id` on that channel. Afterward, use the
+original `message_id` to look up the failed attempt.
 
 ## Bulk and P2P: partial success is not an error
 
@@ -306,5 +312,5 @@ To work on the SDK: `make deps` (uses `uv`), then `make lint`, `make test` and `
 ## Versioning and license
 
 Semantic Versioning, independent of the API documentation. SDK version **1.1.1**, verified
-against API documentation **v1.15.0**. Releases use `v<version>` tags. See
+against API documentation **v1.16.0**. Releases use `v<version>` tags. See
 [CHANGELOG.md](CHANGELOG.md). MIT licensed, see [LICENSE](LICENSE).
